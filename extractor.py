@@ -1,6 +1,7 @@
 import json
 import os
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 
 SYSTEM_PROMPT = """You are an invoice data extraction specialist.
 Extract all data from the invoice image and return ONLY valid JSON with this exact structure:
@@ -47,18 +48,21 @@ def pdf_to_images(pdf_bytes: bytes) -> list[bytes]:
 
 def extract_invoice_data(image_bytes_list: list[bytes]) -> dict:
     """Send invoice images to Gemini and return structured JSON data."""
-    genai.configure(api_key=os.environ["GEMINI_API_KEY"])
-    model = genai.GenerativeModel("gemini-2.0-flash", system_instruction=SYSTEM_PROMPT)
+    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
     parts = []
     for i, img_bytes in enumerate(image_bytes_list):
-        parts.append({"mime_type": "image/png", "data": img_bytes})
+        parts.append(types.Part.from_bytes(data=img_bytes, mime_type="image/png"))
         if len(image_bytes_list) > 1:
-            parts.append(f"(Page {i + 1} of {len(image_bytes_list)})")
+            parts.append(types.Part.from_text(text=f"(Page {i + 1} of {len(image_bytes_list)})"))
 
-    parts.append("Extract all invoice data from the image(s) above and return as JSON.")
+    parts.append(types.Part.from_text(text="Extract all invoice data from the image(s) above and return as JSON."))
 
-    response = model.generate_content(parts)
+    response = client.models.generate_content(
+        model="gemini-2.0-flash",
+        contents=parts,
+        config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
+    )
     response_text = response.text
 
     # Strip markdown code fences if present
