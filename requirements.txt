@@ -1,5 +1,5 @@
 flask
-anthropic
+google-generativeai
 PyMuPDF
 openpyxl
 python-dotenv

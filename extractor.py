@@ -1,6 +1,6 @@
-import base64
 import json
-import anthropic
+import os
+import google.generativeai as genai
 
 SYSTEM_PROMPT = """You are an invoice data extraction specialist.
 Extract all data from the invoice image and return ONLY valid JSON with this exact structure:
@@ -46,32 +46,20 @@ def pdf_to_images(pdf_bytes: bytes) -> list[bytes]:
 
 
 def extract_invoice_data(image_bytes_list: list[bytes]) -> dict:
-    """Send invoice images to Claude and return structured JSON data."""
-    client = anthropic.Anthropic()
+    """Send invoice images to Gemini and return structured JSON data."""
+    genai.configure(api_key=os.environ["GEMINI_API_KEY"])
+    model = genai.GenerativeModel("gemini-2.0-flash", system_instruction=SYSTEM_PROMPT)
 
-    content = []
+    parts = []
     for i, img_bytes in enumerate(image_bytes_list):
-        b64 = base64.standard_b64encode(img_bytes).decode("utf-8")
-        content.append({
-            "type": "image",
-            "source": {
-                "type": "base64",
-                "media_type": "image/png",
-                "data": b64,
-            }
-        })
+        parts.append({"mime_type": "image/png", "data": img_bytes})
         if len(image_bytes_list) > 1:
-            content.append({"type": "text", "text": f"(Page {i + 1} of {len(image_bytes_list)})"})
+            parts.append(f"(Page {i + 1} of {len(image_bytes_list)})")
 
-    content.append({"type": "text", "text": "Extract all invoice data from the image(s) above and return as JSON."})
+    parts.append("Extract all invoice data from the image(s) above and return as JSON.")
 
-    with client.messages.stream(
-        model="claude-opus-4-6",
-        max_tokens=4096,
-        system=SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": content}],
-    ) as stream:
-        response_text = stream.get_final_message().content[0].text
+    response = model.generate_content(parts)
+    response_text = response.text
 
     # Strip markdown code fences if present
     text = response_text.strip()
