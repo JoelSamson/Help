@@ -1,0 +1,5 @@
+flask
+anthropic
+PyMuPDF
+openpyxl
+python-dotenv
